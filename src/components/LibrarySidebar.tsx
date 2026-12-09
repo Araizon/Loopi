@@ -115,13 +115,13 @@ export function LibrarySidebar({
     <aside className="rounded-2xl border border-white/[0.08] studio-surface flex flex-col overflow-hidden h-full min-h-[560px] max-h-[840px]">
       {/* Segmented Studio Switcher */}
       <div className="p-3 border-b border-white/[0.07]">
-        <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-[#08090C] border border-white/[0.05]">
+        <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[#08090C] border border-white/[0.05]">
           <button
             type="button"
             onClick={() => onTabChange('playlists')}
-            className={`flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-medium transition-all duration-150 whitespace-nowrap shrink-0 cursor-pointer ${
+            className={`btn-liquid flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer ${
               activeTab === 'playlists'
-                ? 'bg-[#191D28] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]'
+                ? 'btn-liquid-glass text-white'
                 : 'text-zinc-400 hover:text-zinc-200'
             }`}
           >
@@ -132,9 +132,9 @@ export function LibrarySidebar({
           <button
             type="button"
             onClick={() => onTabChange('saved')}
-            className={`flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-medium transition-all duration-150 whitespace-nowrap shrink-0 cursor-pointer ${
+            className={`btn-liquid flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer ${
               activeTab === 'saved'
-                ? 'bg-[#191D28] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]'
+                ? 'btn-liquid-glass text-white'
                 : 'text-zinc-400 hover:text-zinc-200'
             }`}
           >
@@ -160,12 +160,12 @@ export function LibrarySidebar({
                     <span>All Playlists</span>
                   </button>
 
-                  <div className="flex items-center gap-1">
+                  <div className="flex items-center gap-1.5">
                     {canAddCurrentVideo && (
                       <button
                         type="button"
                         onClick={() => onAddCurrentVideoToPlaylist(selectedPlaylist.id)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white/[0.07] hover:bg-white/[0.13] text-xs font-medium text-zinc-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                        className="btn-liquid btn-liquid-glass inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium text-zinc-100 whitespace-nowrap shrink-0 cursor-pointer"
                       >
                         <Plus className="w-3 h-3" />
                         <span>Add Current</span>
@@ -178,7 +178,7 @@ export function LibrarySidebar({
                         setEditingName(selectedPlaylist.name);
                       }}
                       title="Rename playlist"
-                      className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-white/[0.06] transition-colors cursor-pointer"
+                      className="btn-liquid btn-liquid-glass p-1.5 rounded-lg text-zinc-300 cursor-pointer"
                     >
                       <Pencil className="w-3.5 h-3.5" />
                     </button>
@@ -186,7 +186,7 @@ export function LibrarySidebar({
                       type="button"
                       onClick={() => onDeletePlaylist(selectedPlaylist.id)}
                       title="Delete playlist"
-                      className="p-1.5 rounded-lg text-zinc-400 hover:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
+                      className="btn-liquid btn-liquid-glass p-1.5 rounded-lg text-zinc-300 hover:text-rose-400 cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -243,7 +243,7 @@ export function LibrarySidebar({
                       <span className="text-zinc-500">Off</span>
                     )}
                   </div>
-                  <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-[#08090C] border border-white/[0.06]">
+                  <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[#08090C] border border-white/[0.06]">
                     <button
                       type="button"
                       onClick={() => {
@@ -253,10 +253,10 @@ export function LibrarySidebar({
                           cur === 'playlist' ? 'none' : 'playlist'
                         );
                       }}
-                      className={`flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-all duration-150 whitespace-nowrap shrink-0 cursor-pointer ${
+                      className={`btn-liquid flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer ${
                         getEffectivePlaylistOption(selectedPlaylist) === 'playlist'
-                          ? 'bg-[#FF4D3D] text-white shadow-[0_1px_8px_rgba(255,77,61,0.35)]'
-                          : 'text-zinc-400 hover:text-white'
+                          ? 'btn-liquid-primary'
+                          : 'btn-liquid-glass text-zinc-300'
                       }`}
                     >
                       <ListMusic className="w-3.5 h-3.5" />
@@ -272,10 +272,10 @@ export function LibrarySidebar({
                           cur === 'video' ? 'none' : 'video'
                         );
                       }}
-                      className={`flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-all duration-150 whitespace-nowrap shrink-0 cursor-pointer ${
+                      className={`btn-liquid flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer ${
                         getEffectivePlaylistOption(selectedPlaylist) === 'video'
-                          ? 'bg-[#FF4D3D] text-white shadow-[0_1px_8px_rgba(255,77,61,0.35)]'
-                          : 'text-zinc-400 hover:text-white'
+                          ? 'btn-liquid-primary'
+                          : 'btn-liquid-glass text-zinc-300'
                       }`}
                     >
                       <Repeat1 className="w-3.5 h-3.5" />
@@ -299,7 +299,7 @@ export function LibrarySidebar({
                       <button
                         type="button"
                         onClick={() => onAddCurrentVideoToPlaylist(selectedPlaylist.id)}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#FF4D3D] hover:bg-[#E84334] text-xs font-semibold text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                        className="btn-liquid btn-liquid-primary inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
                       >
                         <Plus className="w-3.5 h-3.5" />
                         <span>Add Playing Video</span>
@@ -403,7 +403,7 @@ export function LibrarySidebar({
                 <button
                   type="button"
                   onClick={() => onToggleCreatePlaylistForm(!showCreatePlaylistForm)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-xs font-medium text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="btn-liquid btn-liquid-glass inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium text-white whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>New Playlist</span>
@@ -425,7 +425,7 @@ export function LibrarySidebar({
                   />
                   <button
                     type="submit"
-                    className="px-3.5 py-2 rounded-lg bg-[#FF4D3D] hover:bg-[#E84334] text-xs font-semibold text-white whitespace-nowrap shrink-0 cursor-pointer"
+                    className="btn-liquid btn-liquid-primary px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     Create
                   </button>
@@ -442,7 +442,7 @@ export function LibrarySidebar({
                     <button
                       type="button"
                       onClick={() => onToggleCreatePlaylistForm(true)}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#FF4D3D] hover:bg-[#E84334] text-xs font-semibold text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                      className="btn-liquid btn-liquid-primary inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
                     >
                       <Plus className="w-3.5 h-3.5" />
                       <span>Create First Playlist</span>
@@ -498,7 +498,7 @@ export function LibrarySidebar({
                           </p>
                         </button>
 
-                        <div className="flex items-center gap-1 shrink-0">
+                        <div className="flex items-center gap-1.5 shrink-0">
                           {playlist.videos.length > 0 && (
                             <button
                               type="button"
@@ -507,7 +507,7 @@ export function LibrarySidebar({
                                 onPlayPlaylistTrack(playlist.id, 0);
                               }}
                               title="Play playlist"
-                              className="p-2 rounded-lg bg-white/[0.06] hover:bg-[#FF4D3D] text-zinc-200 hover:text-white transition-colors cursor-pointer"
+                              className="btn-liquid btn-liquid-glass p-2 rounded-lg text-zinc-200 cursor-pointer"
                             >
                               <Play className="w-3.5 h-3.5 fill-current" />
                             </button>
@@ -516,7 +516,7 @@ export function LibrarySidebar({
                             type="button"
                             onClick={() => onDeletePlaylist(playlist.id)}
                             title="Delete playlist"
-                            className="p-2 rounded-lg text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
+                            className="btn-liquid btn-liquid-glass p-2 rounded-lg text-zinc-400 hover:text-rose-400 cursor-pointer"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -609,13 +609,13 @@ export function LibrarySidebar({
                         </p>
                       </button>
 
-                      <div className="flex items-center gap-1 shrink-0">
+                      <div className="flex items-center gap-1.5 shrink-0">
                         {playlists.length > 0 && (
                           <button
                             type="button"
                             onClick={() => setAssignMenuVideoId(isMenuOpen ? null : video.id)}
                             title="Add to playlist"
-                            className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-white/[0.06] transition-colors cursor-pointer"
+                            className="btn-liquid btn-liquid-glass p-1.5 rounded-lg text-zinc-300 cursor-pointer"
                           >
                             <Plus className="w-3.5 h-3.5" />
                           </button>
@@ -624,7 +624,7 @@ export function LibrarySidebar({
                           type="button"
                           onClick={() => onRemoveSavedVideo(video.id)}
                           title="Remove saved video"
-                          className="p-1.5 rounded-lg text-zinc-400 hover:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
+                          className="btn-liquid btn-liquid-glass p-1.5 rounded-lg text-zinc-400 hover:text-rose-400 cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -642,7 +642,7 @@ export function LibrarySidebar({
                               onAddSavedVideoToPlaylist(video, pl.id);
                               setAssignMenuVideoId(null);
                             }}
-                            className="px-2.5 py-1 rounded-md bg-white/[0.06] hover:bg-[#FF4D3D] text-[11px] text-zinc-200 hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                            className="btn-liquid btn-liquid-glass px-2.5 py-1 rounded-md text-[11px] text-zinc-200 whitespace-nowrap shrink-0 cursor-pointer"
                           >
                             {pl.name}
                           </button>

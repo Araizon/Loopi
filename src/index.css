@@ -38,6 +38,232 @@
   background-size: 100% 100%, 24px 24px;
 }
 
+/* =========================================================
+   3D Liquid Water Buttons & Coordinate Water Ripple Effect
+   ========================================================= */
+.btn-liquid {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  transform: translateY(0);
+  transition:
+    transform 150ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 150ms cubic-bezier(0.16, 1, 0.3, 1),
+    filter 150ms ease,
+    border-color 150ms ease;
+}
+
+/* Glossy water meniscus curve on top half of 3D button */
+.btn-liquid::before {
+  content: '';
+  position: absolute;
+  inset: 1px 2px auto 2px;
+  height: 48%;
+  border-radius: inherit;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.34) 0%,
+    rgba(255, 255, 255, 0.08) 65%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  pointer-events: none;
+  z-index: 1;
+}
+
+.btn-liquid > * {
+  position: relative;
+  z-index: 2;
+}
+
+.btn-liquid:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+.btn-liquid:active:not(:disabled) {
+  transform: translateY(2px);
+}
+
+/* 3D Primary Coral Water Button */
+.btn-liquid-primary {
+  color: #ffffff;
+  border: 1px solid rgba(255, 165, 152, 0.45);
+  background: linear-gradient(180deg, #FF6E60 0%, #FF4D3D 52%, #D62F21 100%);
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.5),
+    inset 0 -3px 5px rgba(95, 10, 4, 0.45),
+    0 3px 0 #921D13,
+    0 8px 18px -4px rgba(255, 77, 61, 0.45);
+}
+
+.btn-liquid-primary:hover:not(:disabled) {
+  filter: brightness(1.06);
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.58),
+    inset 0 -3px 5px rgba(95, 10, 4, 0.42),
+    0 4px 0 #921D13,
+    0 11px 22px -4px rgba(255, 77, 61, 0.55);
+}
+
+.btn-liquid-primary:active:not(:disabled) {
+  box-shadow:
+    inset 0 2px 4px rgba(70, 8, 3, 0.45),
+    0 1px 0 #921D13,
+    0 3px 8px -2px rgba(255, 77, 61, 0.35);
+}
+
+/* 3D Crystal Pearl Water Button (Play / Load Video) */
+.btn-liquid-light {
+  color: #0B0D12;
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  background: linear-gradient(180deg, #FFFFFF 0%, #EDF1F7 55%, #D5DDE9 100%);
+  box-shadow:
+    inset 0 2px 1px rgba(255, 255, 255, 0.95),
+    inset 0 -3px 4px rgba(130, 145, 168, 0.45),
+    0 3px 0 #8F9BAD,
+    0 8px 18px -4px rgba(255, 255, 255, 0.22);
+}
+
+.btn-liquid-light::before {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.85) 0%,
+    rgba(255, 255, 255, 0.2) 70%,
+    rgba(255, 255, 255, 0) 100%
+  );
+}
+
+.btn-liquid-light:hover:not(:disabled) {
+  filter: brightness(1.03);
+  box-shadow:
+    inset 0 2px 1px rgba(255, 255, 255, 1),
+    inset 0 -3px 4px rgba(130, 145, 168, 0.4),
+    0 4px 0 #8F9BAD,
+    0 10px 22px -4px rgba(255, 255, 255, 0.28);
+}
+
+.btn-liquid-light:active:not(:disabled) {
+  box-shadow:
+    inset 0 2px 4px rgba(100, 115, 138, 0.45),
+    0 1px 0 #8F9BAD,
+    0 3px 8px -2px rgba(255, 255, 255, 0.16);
+}
+
+/* 3D Smoked Glass Water Droplet Button */
+.btn-liquid-glass {
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.14) 0%,
+    rgba(255, 255, 255, 0.06) 54%,
+    rgba(10, 12, 18, 0.42) 100%
+  );
+  backdrop-filter: blur(10px);
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.26),
+    inset 0 -2px 4px rgba(0, 0, 0, 0.5),
+    0 3px 0 rgba(4, 5, 8, 0.9),
+    0 6px 14px -4px rgba(0, 0, 0, 0.65);
+}
+
+.btn-liquid-glass::before {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.2) 0%,
+    rgba(255, 255, 255, 0.04) 65%,
+    rgba(255, 255, 255, 0) 100%
+  );
+}
+
+.btn-liquid-glass:hover:not(:disabled) {
+  border-color: rgba(255, 255, 255, 0.24);
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.19) 0%,
+    rgba(255, 255, 255, 0.09) 54%,
+    rgba(14, 17, 24, 0.45) 100%
+  );
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.32),
+    inset 0 -2px 4px rgba(0, 0, 0, 0.45),
+    0 4px 0 rgba(4, 5, 8, 0.9),
+    0 9px 18px -4px rgba(0, 0, 0, 0.72);
+}
+
+.btn-liquid-glass:active:not(:disabled) {
+  box-shadow:
+    inset 0 2px 5px rgba(0, 0, 0, 0.65),
+    0 1px 0 rgba(4, 5, 8, 0.9),
+    0 3px 6px -2px rgba(0, 0, 0, 0.55);
+}
+
+/* 3D Amber Water Button (A-B Loop Active) */
+.btn-liquid-amber {
+  color: #FEF3C7;
+  border: 1px solid rgba(251, 191, 36, 0.45);
+  background: linear-gradient(
+    180deg,
+    rgba(245, 158, 11, 0.34) 0%,
+    rgba(217, 119, 6, 0.24) 55%,
+    rgba(146, 64, 14, 0.32) 100%
+  );
+  box-shadow:
+    inset 0 1.5px 1px rgba(254, 243, 199, 0.35),
+    inset 0 -2px 4px rgba(120, 53, 15, 0.5),
+    0 3px 0 rgba(88, 37, 8, 0.9),
+    0 7px 16px -4px rgba(245, 158, 11, 0.25);
+}
+
+.btn-liquid-amber:active:not(:disabled) {
+  box-shadow:
+    inset 0 2px 4px rgba(88, 37, 8, 0.55),
+    0 1px 0 rgba(88, 37, 8, 0.9);
+}
+
+/* Water Droplet Ripple Animation */
+.water-ripple-ring {
+  position: absolute;
+  border-radius: 9999px;
+  pointer-events: none;
+  z-index: 3;
+  transform: translate(-50%, -50%) scale(0);
+  background: radial-gradient(
+    circle,
+    rgba(255, 255, 255, 0.52) 0%,
+    rgba(255, 255, 255, 0.22) 45%,
+    rgba(255, 255, 255, 0) 72%
+  );
+  box-shadow: inset 0 0 6px rgba(255, 255, 255, 0.45);
+  animation: water-ripple-expand 620ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes water-ripple-expand {
+  0% {
+    opacity: 0.95;
+    transform: translate(-50%, -50%) scale(0);
+  }
+  70% {
+    opacity: 0.45;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(2.6);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn-liquid {
+    transition: none;
+  }
+  .btn-liquid:hover:not(:disabled),
+  .btn-liquid:active:not(:disabled) {
+    transform: none;
+  }
+  .water-ripple-ring {
+    animation: none;
+    display: none;
+  }
+}
+
 /* Custom sleek volume range slider */
 input[type='range'].studio-range {
   -webkit-appearance: none;

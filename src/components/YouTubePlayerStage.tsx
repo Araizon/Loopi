@@ -539,7 +539,7 @@ export function YouTubePlayerStage({
                 key={sample.id}
                 type="button"
                 onClick={() => onLoadSampleVideo(sample.url)}
-                className="group flex items-center gap-3 p-2.5 rounded-xl bg-[#12151E]/90 hover:bg-[#181C28] border border-white/[0.07] hover:border-white/[0.15] transition-all duration-150 cursor-pointer"
+                className="btn-liquid btn-liquid-glass group flex items-center gap-3 p-2.5 rounded-xl cursor-pointer text-left"
               >
                 <div className="relative w-14 h-10 rounded-lg overflow-hidden shrink-0 ring-1 ring-white/10">
                   <VideoThumbnail
@@ -691,7 +691,7 @@ export function YouTubePlayerStage({
                   onClick={onPrevTrack}
                   disabled={!hasPrevTrack}
                   title="Previous video"
-                  className="p-2 rounded-lg text-zinc-300 hover:text-white hover:bg-white/[0.06] disabled:opacity-35 disabled:pointer-events-none active:scale-[0.97] transition-all duration-150 cursor-pointer"
+                  className="btn-liquid btn-liquid-glass p-2 rounded-xl text-zinc-200 disabled:opacity-35 disabled:pointer-events-none cursor-pointer"
                 >
                   <SkipBack className="w-4 h-4" />
                 </button>
@@ -701,7 +701,7 @@ export function YouTubePlayerStage({
                 type="button"
                 onClick={togglePlay}
                 title="Play / Pause (Space)"
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-white text-zinc-950 hover:bg-zinc-200 active:scale-[0.98] text-xs font-semibold shadow-sm transition-all duration-150 whitespace-nowrap shrink-0 cursor-pointer"
+                className="btn-liquid btn-liquid-light inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
               >
                 {isPlaying ? (
                   <Pause className="w-3.5 h-3.5 fill-current" />
@@ -715,7 +715,7 @@ export function YouTubePlayerStage({
                 type="button"
                 onClick={handleRestart}
                 title="Restart from start (R)"
-                className="p-2 rounded-lg text-zinc-300 hover:text-white hover:bg-white/[0.06] active:scale-[0.97] transition-all duration-150 cursor-pointer"
+                className="btn-liquid btn-liquid-glass p-2 rounded-xl text-zinc-200 cursor-pointer"
               >
                 <RotateCcw className="w-4 h-4" />
               </button>
@@ -726,7 +726,7 @@ export function YouTubePlayerStage({
                   onClick={onNextTrack}
                   disabled={!hasNextTrack}
                   title="Next video"
-                  className="p-2 rounded-lg text-zinc-300 hover:text-white hover:bg-white/[0.06] disabled:opacity-35 disabled:pointer-events-none active:scale-[0.97] transition-all duration-150 cursor-pointer"
+                  className="btn-liquid btn-liquid-glass p-2 rounded-xl text-zinc-200 disabled:opacity-35 disabled:pointer-events-none cursor-pointer"
                 >
                   <SkipForward className="w-4 h-4" />
                 </button>
@@ -738,7 +738,7 @@ export function YouTubePlayerStage({
                   type="button"
                   onClick={toggleMute}
                   aria-label={isMuted ? 'Unmute' : 'Mute'}
-                  className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-white/[0.06] transition-colors cursor-pointer"
+                  className="btn-liquid btn-liquid-glass p-1.5 rounded-lg text-zinc-300 cursor-pointer"
                 >
                   {isMuted || volume === 0 ? (
                     <VolumeX className="w-4 h-4" />
@@ -774,15 +774,15 @@ export function YouTubePlayerStage({
 
             {/* Right: Tactile Loop Mode Deck */}
             <div className="flex flex-wrap items-center gap-2">
-              <div className="flex items-center gap-1 p-1 rounded-xl bg-[#08090C] border border-white/[0.07]">
+              <div className="flex items-center gap-1.5 p-1 rounded-xl bg-[#08090C] border border-white/[0.07]">
                 <button
                   type="button"
                   title="Loop This Video (L)"
                   onClick={() => onChangeLoopMode(loopMode === 'video' ? 'none' : 'video')}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all duration-150 whitespace-nowrap shrink-0 cursor-pointer ${
+                  className={`btn-liquid inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer ${
                     loopMode === 'video'
-                      ? 'bg-[#FF4D3D] text-white shadow-[0_1px_8px_rgba(255,77,61,0.35)]'
-                      : 'text-zinc-400 hover:text-white'
+                      ? 'btn-liquid-primary'
+                      : 'btn-liquid-glass text-zinc-300'
                   }`}
                 >
                   <Repeat1 className="w-3.5 h-3.5" />
@@ -793,10 +793,10 @@ export function YouTubePlayerStage({
                   <button
                     type="button"
                     onClick={() => onChangeLoopMode(loopMode === 'playlist' ? 'none' : 'playlist')}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all duration-150 whitespace-nowrap shrink-0 cursor-pointer ${
+                    className={`btn-liquid inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer ${
                       loopMode === 'playlist'
-                        ? 'bg-[#FF4D3D] text-white shadow-[0_1px_8px_rgba(255,77,61,0.35)]'
-                        : 'text-zinc-400 hover:text-white'
+                        ? 'btn-liquid-primary'
+                        : 'btn-liquid-glass text-zinc-300'
                     }`}
                   >
                     <ListMusic className="w-3.5 h-3.5" />
@@ -814,10 +814,10 @@ export function YouTubePlayerStage({
               <button
                 type="button"
                 onClick={() => setShowABControls((prev) => !prev)}
-                className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-medium transition-all duration-150 whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`btn-liquid inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer ${
                   showABControls || abSegment.start !== null || abSegment.end !== null
-                    ? 'bg-amber-500/15 border-amber-500/35 text-amber-300'
-                    : 'bg-[#08090C] border-white/[0.08] text-zinc-400 hover:text-white hover:border-white/[0.15]'
+                    ? 'btn-liquid-amber'
+                    : 'btn-liquid-glass text-zinc-300'
                 }`}
               >
                 <Scissors className="w-3.5 h-3.5" />
@@ -844,7 +844,7 @@ export function YouTubePlayerStage({
                     setAbSegment((prev) => ({ ...prev, start: currentTime }));
                     if (loopMode !== 'video') onChangeLoopMode('video');
                   }}
-                  className="px-3 py-1.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-zinc-100 font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="btn-liquid btn-liquid-glass px-3 py-1.5 rounded-lg text-zinc-100 font-medium whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   Set Start (A)
                 </button>
@@ -857,7 +857,7 @@ export function YouTubePlayerStage({
                     }));
                     if (loopMode !== 'video') onChangeLoopMode('video');
                   }}
-                  className="px-3 py-1.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-zinc-100 font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="btn-liquid btn-liquid-glass px-3 py-1.5 rounded-lg text-zinc-100 font-medium whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   Set End (B)
                 </button>
@@ -865,7 +865,7 @@ export function YouTubePlayerStage({
                   <button
                     type="button"
                     onClick={() => setAbSegment({ start: null, end: null })}
-                    className="px-2.5 py-1.5 rounded-lg text-zinc-400 hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    className="btn-liquid btn-liquid-glass px-2.5 py-1.5 rounded-lg text-zinc-300 whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     Clear
                   </button>
