@@ -14,7 +14,7 @@ import {
   Check,
   X,
 } from 'lucide-react';
-import { LoopMode, Playlist, PlaylistLoopOption, VideoItem } from '../types';
+import { LoopMode, Playlist, PlaylistLoopOption, PooledVideoStatus, VideoItem } from '../types';
 import { formatTime } from '../utils/youtube';
 import { VideoThumbnail } from './VideoThumbnail';
 
@@ -43,6 +43,7 @@ interface LibrarySidebarProps {
   onSetPlaylistLoopOption: (playlistId: string, option: PlaylistLoopOption) => void;
   onAddCurrentVideoToPlaylist: (playlistId: string) => void;
   canAddCurrentVideo: boolean;
+  poolStatusById?: Record<string, PooledVideoStatus>;
 }
 
 export function LibrarySidebar({
@@ -70,6 +71,7 @@ export function LibrarySidebar({
   onSetPlaylistLoopOption,
   onAddCurrentVideoToPlaylist,
   canAddCurrentVideo,
+  poolStatusById = {},
 }: LibrarySidebarProps) {
   const [newPlaylistName, setNewPlaylistName] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
@@ -229,8 +231,24 @@ export function LibrarySidebar({
                     <p className="text-xs text-zinc-400 mt-0.5">
                       <span className="font-mono-tabular">{selectedPlaylist.videos.length}</span>{' '}
                       {selectedPlaylist.videos.length === 1 ? 'video' : 'videos'}
-                      <span aria-hidden="true"> · </span>
-                      <span>Saved locally</span>
+                      {(() => {
+                        const uniqueIds = Array.from(
+                          new Set(selectedPlaylist.videos.map((v) => v.id))
+                        );
+                        const loadedCount = uniqueIds.filter((id) => {
+                          const st = poolStatusById[id];
+                          return st && (st.completedInSession || st.loadedFraction >= 0.02);
+                        }).length;
+                        if (loadedCount === 0) return null;
+                        return (
+                          <>
+                            <span aria-hidden="true"> · </span>
+                            <span className="text-emerald-400 font-mono-tabular">
+                              {loadedCount}/{uniqueIds.length} loaded in session
+                            </span>
+                          </>
+                        );
+                      })()}
                     </p>
                   </div>
                 )}
@@ -355,9 +373,36 @@ export function LibrarySidebar({
                           >
                             {video.title}
                           </p>
-                          <p className="text-[11px] text-zinc-400 truncate mt-0.5">
-                            {video.author}
-                            {video.duration ? ` · ${formatTime(video.duration)}` : ''}
+                          <p className="text-[11px] text-zinc-400 truncate mt-0.5 flex items-center gap-1.5">
+                            <span className="truncate">
+                              {video.author}
+                              {video.duration ? ` · ${formatTime(video.duration)}` : ''}
+                            </span>
+                            {(() => {
+                              const st = poolStatusById[video.id];
+                              if (!st) return null;
+                              if (st.completedInSession || st.loadedFraction >= 0.96) {
+                                return (
+                                  <span className="inline-flex items-center gap-1 text-[10px] text-emerald-400 shrink-0 font-medium">
+                                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                                    Loaded
+                                  </span>
+                                );
+                              }
+                              if (st.loadedFraction >= 0.02) {
+                                return (
+                                  <span className="text-[10px] text-emerald-400/80 font-mono-tabular shrink-0">
+                                    {Math.round(st.loadedFraction * 100)}%
+                                  </span>
+                                );
+                              }
+                              if (st.isReady) {
+                                return (
+                                  <span className="text-[10px] text-zinc-500 shrink-0">Ready</span>
+                                );
+                              }
+                              return null;
+                            })()}
                           </p>
                         </button>
 
@@ -601,11 +646,33 @@ export function LibrarySidebar({
                         >
                           {video.title}
                         </p>
-                        <p className="text-[11px] text-zinc-400 truncate mt-0.5">
-                          {video.author}
-                          {video.loopCount > 0
-                            ? ` · ${video.loopCount} ${video.loopCount === 1 ? 'loop' : 'loops'}`
-                            : ''}
+                        <p className="text-[11px] text-zinc-400 truncate mt-0.5 flex items-center gap-1.5">
+                          <span className="truncate">
+                            {video.author}
+                            {video.loopCount > 0
+                              ? ` · ${video.loopCount} ${video.loopCount === 1 ? 'loop' : 'loops'}`
+                              : ''}
+                          </span>
+                          {(() => {
+                            const st = poolStatusById[video.id];
+                            if (!st) return null;
+                            if (st.completedInSession || st.loadedFraction >= 0.96) {
+                              return (
+                                <span className="inline-flex items-center gap-1 text-[10px] text-emerald-400 shrink-0 font-medium">
+                                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                                  Loaded
+                                </span>
+                              );
+                            }
+                            if (st.loadedFraction >= 0.02) {
+                              return (
+                                <span className="text-[10px] text-emerald-400/80 font-mono-tabular shrink-0">
+                                  {Math.round(st.loadedFraction * 100)}%
+                                </span>
+                              );
+                            }
+                            return null;
+                          })()}
                         </p>
                       </button>
 

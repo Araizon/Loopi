@@ -17,6 +17,7 @@ import {
   LoopMode,
   Playlist,
   PlaylistLoopOption,
+  PooledVideoStatus,
   VideoItem,
 } from './types';
 import {
@@ -70,6 +71,7 @@ export default function App() {
   const [quickPlaylistName, setQuickPlaylistName] = useState('');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [playNonce, setPlayNonce] = useState(0);
+  const [poolStatusById, setPoolStatusById] = useState<Record<string, PooledVideoStatus>>({});
 
   const urlInputRef = useRef<HTMLInputElement | null>(null);
   const toastTimerRef = useRef<number | null>(null);
@@ -224,6 +226,18 @@ export default function App() {
             v.id === videoId ? { ...v, duration: v.duration || duration } : v
           )
         );
+        setPlaylists((prev) =>
+          prev.map((pl) =>
+            pl.videos.some((v) => v.id === videoId && !v.duration)
+              ? {
+                  ...pl,
+                  videos: pl.videos.map((v) =>
+                    v.id === videoId ? { ...v, duration: v.duration || duration } : v
+                  ),
+                }
+              : pl
+          )
+        );
       }
     },
     []
@@ -251,6 +265,26 @@ export default function App() {
               duration: duration > 0 ? duration : v.duration,
             }
           : v
+      )
+    );
+
+    setPlaylists((prev) =>
+      prev.map((pl) =>
+        pl.videos.some((v) => v.id === videoId)
+          ? {
+              ...pl,
+              videos: pl.videos.map((v) =>
+                v.id === videoId
+                  ? {
+                      ...v,
+                      completedOnce: true,
+                      loopCount: v.loopCount + 1,
+                      duration: duration > 0 ? duration : v.duration,
+                    }
+                  : v
+              ),
+            }
+          : pl
       )
     );
   }, []);
@@ -621,6 +655,7 @@ export default function App() {
             {/* Cinema Player Stage */}
             <YouTubePlayerStage
               activeVideo={activeVideo}
+              playlistVideos={activePlaylist?.videos ?? []}
               playNonce={playNonce}
               loopMode={loopMode}
               isPlaylistContext={Boolean(activePlaylist)}
@@ -637,6 +672,7 @@ export default function App() {
               onVideoCompletedPass={handleVideoCompletedPass}
               onSyncVideoMeta={handleSyncVideoMeta}
               onLoadSampleVideo={(sampleUrl) => void loadVideoFromInput(sampleUrl)}
+              onPoolStatusChange={setPoolStatusById}
             />
 
             {/* Active Video Metadata & Save Strip */}
@@ -794,6 +830,7 @@ export default function App() {
               if (activeVideo) handleAddVideoToPlaylist(activeVideo, playlistId);
             }}
             canAddCurrentVideo={Boolean(activeVideo)}
+            poolStatusById={poolStatusById}
           />
         </div>
       </main>

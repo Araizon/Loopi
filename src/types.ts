@@ -37,3 +37,10 @@ export interface ABSegment {
 }
 
 export type ActiveNavSection = 'player' | 'saved' | 'playlists';
+
+export interface PooledVideoStatus {
+  loadedFraction: number;
+  isReady: boolean;
+  completedInSession: boolean;
+}
+

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Play,
   Pause,
@@ -14,7 +14,7 @@ import {
   CheckCircle2,
   ArrowUpRight,
 } from 'lucide-react';
-import { ABSegment, LoopMode, VideoItem } from '../types';
+import { ABSegment, LoopMode, PooledVideoStatus, VideoItem } from '../types';
 import { formatTime, getYouTubeThumbnail } from '../utils/youtube';
 import { LoopiLogo } from './LoopiLogo';
 import { VideoThumbnail } from './VideoThumbnail';
@@ -71,6 +71,18 @@ declare global {
   }
 }
 
+interface PooledPlayerEntry {
+  videoId: string;
+  wrapperEl: HTMLDivElement;
+  player: YTPlayerInstance | null;
+  isReady: boolean;
+  loadedFraction: number;
+  duration: number;
+  error: string | null;
+  completedInSession: boolean;
+  shouldPlayWhenReady: boolean;
+}
+
 let ytApiPromise: Promise<YTNamespace> | null = null;
 
 function loadYouTubeIframeAPI(): Promise<YTNamespace> {
@@ -114,6 +126,7 @@ function loadYouTubeIframeAPI(): Promise<YTNamespace> {
 
 interface YouTubePlayerStageProps {
   activeVideo: VideoItem | null;
+  playlistVideos?: VideoItem[];
   playNonce: number;
   loopMode: LoopMode;
   isPlaylistContext: boolean;
@@ -130,6 +143,7 @@ interface YouTubePlayerStageProps {
   onVideoCompletedPass: (videoId: string, duration: number) => void;
   onSyncVideoMeta: (videoId: string, title: string, author: string, duration: number) => void;
   onLoadSampleVideo: (url: string) => void;
+  onPoolStatusChange?: (statusMap: Record<string, PooledVideoStatus>) => void;
 }
 
 const SAMPLE_VIDEOS = [
@@ -154,9 +168,11 @@ const SAMPLE_VIDEOS = [
 ];
 
 const PLAYBACK_RATES = [0.5, 0.75, 1, 1.25, 1.5, 2];
+const MAX_PRECUE_TRACKS = 12;
 
 export function YouTubePlayerStage({
   activeVideo,
+  playlistVideos = [],
   playNonce,
   loopMode,
   isPlaylistContext,
@@ -173,12 +189,17 @@ export function YouTubePlayerStage({
   onVideoCompletedPass,
   onSyncVideoMeta,
   onLoadSampleVideo,
+  onPoolStatusChange,
 }: YouTubePlayerStageProps) {
-  const containerRef = useRef<HTMLDivElement | null>(null);
-  const playerRef = useRef<YTPlayerInstance | null>(null);
-  const isPlayerReadyRef = useRef(false);
-  const loadedVideoIdRef = useRef<string | null>(null);
+  const poolContainerRef = useRef<HTMLDivElement | null>(null);
+  const poolRef = useRef<Map<string, PooledPlayerEntry>>(new Map());
+  const isMountedRef = useRef(true);
   const lastLoopAtRef = useRef<number>(0);
+  const lastPlayHandledRef = useRef<{ id: string | null; nonce: number }>({
+    id: null,
+    nonce: -1,
+  });
+  const lastStatusSignatureRef = useRef<string>('');
 
   const [isPlayerReady, setIsPlayerReady] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -191,64 +212,120 @@ export function YouTubePlayerStage({
   const [abSegment, setAbSegment] = useState<ABSegment>({ start: null, end: null });
   const [showABControls, setShowABControls] = useState(false);
   const [hoverScrub, setHoverScrub] = useState<{ pct: number; time: number } | null>(null);
+  const [cachedLoadedCount, setCachedLoadedCount] = useState(0);
 
   const loopModeRef = useRef(loopMode);
   const abSegmentRef = useRef(abSegment);
   const activeVideoRef = useRef(activeVideo);
   const volumeRef = useRef(volume);
+  const isMutedRef = useRef(isMuted);
   const playbackRateRef = useRef(playbackRate);
   const callbacksRef = useRef({
     onTrackEndedInPlaylist,
     onVideoCompletedPass,
     onSyncVideoMeta,
     onChangeLoopMode,
+    onPoolStatusChange,
   });
 
   loopModeRef.current = loopMode;
   abSegmentRef.current = abSegment;
   activeVideoRef.current = activeVideo;
   volumeRef.current = volume;
+  isMutedRef.current = isMuted;
   playbackRateRef.current = playbackRate;
   callbacksRef.current = {
     onTrackEndedInPlaylist,
     onVideoCompletedPass,
     onSyncVideoMeta,
     onChangeLoopMode,
+    onPoolStatusChange,
   };
 
-  useEffect(() => {
-    setAbSegment({ start: null, end: null });
-    setCurrentTime(0);
-    setDuration(activeVideo?.duration ?? 0);
-    setLoadedFraction(0);
-    setPlayerError(null);
-  }, [activeVideo?.id, playNonce]);
+  const emitPoolStatus = useCallback(() => {
+    const map: Record<string, PooledVideoStatus> = {};
+    const sigParts: string[] = [];
+    let bufferedCount = 0;
 
-  // Mount or reuse single persistent YT.Player instance
-  useEffect(() => {
-    if (!activeVideo?.id) return;
+    for (const [id, entry] of poolRef.current.entries()) {
+      const pct = Math.round(entry.loadedFraction * 100);
+      if (pct >= 2 || entry.completedInSession) {
+        bufferedCount += 1;
+      }
+      map[id] = {
+        loadedFraction: entry.loadedFraction,
+        isReady: entry.isReady,
+        completedInSession: entry.completedInSession,
+      };
+      sigParts.push(`${id}:${pct}:${entry.isReady ? 1 : 0}:${entry.completedInSession ? 1 : 0}`);
+    }
 
-    let cancelled = false;
+    const sig = sigParts.sort().join('|');
+    if (sig !== lastStatusSignatureRef.current) {
+      lastStatusSignatureRef.current = sig;
+      setCachedLoadedCount(bufferedCount);
+      callbacksRef.current.onPoolStatusChange?.(map);
+    }
+  }, []);
 
-    const initOrLoad = async () => {
-      try {
-        const YT = await loadYouTubeIframeAPI();
-        if (cancelled || !containerRef.current) return;
+  const syncWrapperVisibility = useCallback((activeId: string | null) => {
+    for (const [id, entry] of poolRef.current.entries()) {
+      const isTarget = id === activeId;
+      entry.wrapperEl.style.opacity = isTarget ? '1' : '0';
+      entry.wrapperEl.style.pointerEvents = isTarget ? 'auto' : 'none';
+      entry.wrapperEl.style.zIndex = isTarget ? '10' : '0';
+    }
+  }, []);
 
-        if (!playerRef.current) {
-          const mountNode = document.createElement('div');
-          mountNode.className = 'w-full h-full';
-          containerRef.current.innerHTML = '';
-          containerRef.current.appendChild(mountNode);
+  const ensurePoolEntry = useCallback(
+    (videoId: string, shouldPlayWhenReady: boolean): PooledPlayerEntry | null => {
+      if (!poolContainerRef.current) return null;
 
-          isPlayerReadyRef.current = false;
-          loadedVideoIdRef.current = activeVideo.id;
-          playerRef.current = new YT.Player(mountNode, {
-            videoId: activeVideo.id,
+      const existing = poolRef.current.get(videoId);
+      if (existing) {
+        if (shouldPlayWhenReady) {
+          existing.shouldPlayWhenReady = true;
+        }
+        return existing;
+      }
+
+      const wrapperEl = document.createElement('div');
+      wrapperEl.className = 'absolute inset-0 w-full h-full transition-opacity duration-150';
+      const isTarget = activeVideoRef.current?.id === videoId;
+      wrapperEl.style.opacity = isTarget ? '1' : '0';
+      wrapperEl.style.pointerEvents = isTarget ? 'auto' : 'none';
+      wrapperEl.style.zIndex = isTarget ? '10' : '0';
+
+      const mountNode = document.createElement('div');
+      mountNode.className = 'w-full h-full';
+      wrapperEl.appendChild(mountNode);
+      poolContainerRef.current.appendChild(wrapperEl);
+
+      const entry: PooledPlayerEntry = {
+        videoId,
+        wrapperEl,
+        player: null,
+        isReady: false,
+        loadedFraction: 0,
+        duration: 0,
+        error: null,
+        completedInSession: false,
+        shouldPlayWhenReady,
+      };
+      poolRef.current.set(videoId, entry);
+
+      void loadYouTubeIframeAPI()
+        .then((YT) => {
+          if (!isMountedRef.current || poolRef.current.get(videoId) !== entry) {
+            return;
+          }
+
+          entry.player = new YT.Player(mountNode, {
+            videoId,
             width: '100%',
             height: '100%',
             playerVars: {
-              autoplay: 1,
+              autoplay: entry.shouldPlayWhenReady ? 1 : 0,
               controls: 1,
               rel: 0,
               modestbranding: 1,
@@ -257,28 +334,23 @@ export function YouTubePlayerStage({
             },
             events: {
               onReady: (event) => {
-                if (cancelled) return;
+                if (!isMountedRef.current || poolRef.current.get(videoId) !== entry) return;
                 const p = event.target;
-                isPlayerReadyRef.current = true;
-                setIsPlayerReady(true);
+                entry.isReady = true;
 
                 if (typeof p.setVolume === 'function') p.setVolume(volumeRef.current);
+                if (isMutedRef.current) {
+                  if (typeof p.mute === 'function') p.mute();
+                } else if (typeof p.unMute === 'function') {
+                  p.unMute();
+                }
                 if (typeof p.setPlaybackRate === 'function') {
                   p.setPlaybackRate(playbackRateRef.current);
                 }
-                if (typeof p.isMuted === 'function') setIsMuted(p.isMuted());
-
-                // If user switched videos before player finished initializing, load latest ID
-                const latestId = activeVideoRef.current?.id;
-                if (latestId && latestId !== loadedVideoIdRef.current) {
-                  loadedVideoIdRef.current = latestId;
-                  if (typeof p.loadVideoById === 'function') {
-                    p.loadVideoById(latestId);
-                  }
-                  return;
-                }
 
                 const dur = typeof p.getDuration === 'function' ? p.getDuration() : 0;
+                if (dur > 0) entry.duration = dur;
+
                 const data = typeof p.getVideoData === 'function' ? p.getVideoData() : null;
                 if (data?.video_id && data?.title) {
                   callbacksRef.current.onSyncVideoMeta(
@@ -288,18 +360,55 @@ export function YouTubePlayerStage({
                     dur || 0
                   );
                 }
+
+                const isCurrentlyActive = activeVideoRef.current?.id === videoId;
+                if (isCurrentlyActive) {
+                  setIsPlayerReady(true);
+                  if (dur > 0) setDuration(dur);
+                  setPlayerError(null);
+                  if (entry.shouldPlayWhenReady && typeof p.playVideo === 'function') {
+                    p.playVideo();
+                  }
+                } else {
+                  // Keep pre-cued/background player silent until selected
+                  if (typeof p.pauseVideo === 'function') {
+                    p.pauseVideo();
+                  }
+                }
+
+                emitPoolStatus();
               },
               onStateChange: (event) => {
-                if (cancelled) return;
+                if (!isMountedRef.current || poolRef.current.get(videoId) !== entry) return;
                 const state = event.data;
                 const p = event.target;
+                const isCurrentlyActive = activeVideoRef.current?.id === videoId;
+
+                if (!isCurrentlyActive) {
+                  // Prevent background iframes from ever playing audio
+                  if (state === YT.PlayerState.PLAYING && typeof p.pauseVideo === 'function') {
+                    p.pauseVideo();
+                  }
+                  const bgFrac =
+                    typeof p.getVideoLoadedFraction === 'function'
+                      ? Math.min(1, Math.max(0, p.getVideoLoadedFraction() || 0))
+                      : entry.loadedFraction;
+                  if (bgFrac > entry.loadedFraction) {
+                    entry.loadedFraction = bgFrac;
+                  }
+                  emitPoolStatus();
+                  return;
+                }
 
                 setIsPlaying(state === YT.PlayerState.PLAYING);
                 setIsBuffering(state === YT.PlayerState.BUFFERING);
 
                 if (state === YT.PlayerState.PLAYING) {
                   const dur = typeof p.getDuration === 'function' ? p.getDuration() : 0;
-                  if (dur > 0) setDuration(dur);
+                  if (dur > 0) {
+                    entry.duration = dur;
+                    setDuration(dur);
+                  }
                   const data = typeof p.getVideoData === 'function' ? p.getVideoData() : null;
                   if (data?.video_id && data?.title) {
                     callbacksRef.current.onSyncVideoMeta(
@@ -313,125 +422,229 @@ export function YouTubePlayerStage({
 
                 if (state === YT.PlayerState.ENDED) {
                   const now = Date.now();
-                  const currentId = activeVideoRef.current?.id;
                   const dur = typeof p.getDuration === 'function' ? p.getDuration() || 0 : 0;
+                  entry.completedInSession = true;
+                  entry.loadedFraction = Math.max(entry.loadedFraction, 1);
+                  setLoadedFraction(entry.loadedFraction);
+                  emitPoolStatus();
 
                   if (loopModeRef.current === 'video') {
                     if (now - lastLoopAtRef.current > 700) {
                       lastLoopAtRef.current = now;
-                      if (currentId) {
-                        callbacksRef.current.onVideoCompletedPass(currentId, dur);
-                      }
+                      callbacksRef.current.onVideoCompletedPass(videoId, dur);
                     }
                     const startPoint = abSegmentRef.current.start ?? 0;
                     if (typeof p.seekTo === 'function') p.seekTo(startPoint, true);
                     if (typeof p.playVideo === 'function') p.playVideo();
                   } else if (loopModeRef.current === 'playlist') {
-                    if (currentId && now - lastLoopAtRef.current > 700) {
+                    if (now - lastLoopAtRef.current > 700) {
                       lastLoopAtRef.current = now;
-                      callbacksRef.current.onVideoCompletedPass(currentId, dur);
+                      callbacksRef.current.onVideoCompletedPass(videoId, dur);
                     }
                     callbacksRef.current.onTrackEndedInPlaylist();
                   } else {
-                    if (currentId) {
-                      callbacksRef.current.onVideoCompletedPass(currentId, dur);
-                    }
+                    callbacksRef.current.onVideoCompletedPass(videoId, dur);
                     callbacksRef.current.onTrackEndedInPlaylist();
                   }
                 }
               },
               onError: (event) => {
-                if (cancelled) return;
+                if (!isMountedRef.current || poolRef.current.get(videoId) !== entry) return;
                 const code = event.data;
-                if (code === 101 || code === 150) {
-                  setPlayerError('This video owner disabled embedded playback on external sites.');
-                } else if (code === 100) {
-                  setPlayerError('Video not found or removed from YouTube.');
-                } else {
-                  setPlayerError(
-                    'Unable to load this YouTube video. Check the link and try again.'
-                  );
+                const msg =
+                  code === 101 || code === 150
+                    ? 'This video owner disabled embedded playback on external sites.'
+                    : code === 100
+                    ? 'Video not found or removed from YouTube.'
+                    : 'Unable to load this YouTube video. Check the link and try again.';
+                entry.error = msg;
+                if (activeVideoRef.current?.id === videoId) {
+                  setPlayerError(msg);
                 }
               },
             },
           });
-        } else if (isPlayerReadyRef.current) {
-          if (loadedVideoIdRef.current !== activeVideo.id) {
-            loadedVideoIdRef.current = activeVideo.id;
-            setPlayerError(null);
-            if (typeof playerRef.current.loadVideoById === 'function') {
-              playerRef.current.loadVideoById(activeVideo.id);
+        })
+        .catch(() => {
+          if (!isMountedRef.current || poolRef.current.get(videoId) !== entry) return;
+          const msg = 'Unable to reach YouTube player API. Check your internet connection.';
+          entry.error = msg;
+          if (activeVideoRef.current?.id === videoId) {
+            setPlayerError(msg);
+          }
+        });
+
+      return entry;
+    },
+    [emitPoolStatus]
+  );
+
+  // Reset A-B loop when switching to a different video ID
+  useEffect(() => {
+    setAbSegment({ start: null, end: null });
+  }, [activeVideo?.id]);
+
+  // Activate or mount the current video in the persistent player pool
+  useEffect(() => {
+    if (!activeVideo?.id) return;
+
+    const targetId = activeVideo.id;
+    const isExplicitPlayTrigger =
+      lastPlayHandledRef.current.id !== targetId ||
+      lastPlayHandledRef.current.nonce !== playNonce;
+    lastPlayHandledRef.current = { id: targetId, nonce: playNonce };
+
+    // Pause all other cached players so only active video plays audio
+    for (const [id, entry] of poolRef.current.entries()) {
+      if (id !== targetId) {
+        entry.shouldPlayWhenReady = false;
+        if (entry.isReady && entry.player) {
+          try {
+            const st =
+              typeof entry.player.getPlayerState === 'function'
+                ? entry.player.getPlayerState()
+                : -1;
+            if (
+              st === window.YT?.PlayerState.PLAYING ||
+              st === window.YT?.PlayerState.BUFFERING
+            ) {
+              entry.player.pauseVideo();
             }
-          } else if (playNonce > 0) {
-            // Same video restarted via playlist loop (e.g. 1-video playlist) or manual click
-            setPlayerError(null);
-            if (typeof playerRef.current.seekTo === 'function') {
-              playerRef.current.seekTo(0, true);
-            }
-            if (typeof playerRef.current.playVideo === 'function') {
-              playerRef.current.playVideo();
-            }
+          } catch {
+            // Ignore transient player state errors
           }
         }
-      } catch {
-        if (!cancelled) {
-          setPlayerError('Unable to reach YouTube player API. Check your internet connection.');
-        }
       }
-    };
-
-    void initOrLoad();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [activeVideo?.id, playNonce]);
-
-  useEffect(() => {
-    if (!activeVideo && playerRef.current) {
-      try {
-        playerRef.current.destroy();
-      } catch {
-        // Ignore destroy errors if iframe was already removed
-      }
-      playerRef.current = null;
-      isPlayerReadyRef.current = false;
-      loadedVideoIdRef.current = null;
-      setIsPlayerReady(false);
     }
-  }, [activeVideo]);
 
-  useEffect(() => {
-    return () => {
-      if (playerRef.current) {
-        try {
-          playerRef.current.destroy();
-        } catch {
-          // Ignore destroy errors on unmount
+    syncWrapperVisibility(targetId);
+
+    const existing = poolRef.current.get(targetId);
+    if (existing) {
+      setIsPlayerReady(existing.isReady);
+      setPlayerError(existing.error);
+      setDuration(existing.duration || activeVideo.duration || 0);
+      setLoadedFraction(existing.loadedFraction);
+
+      if (existing.isReady && existing.player) {
+        const p = existing.player;
+        if (typeof p.setVolume === 'function') p.setVolume(volumeRef.current);
+        if (isMutedRef.current) {
+          if (typeof p.mute === 'function') p.mute();
+        } else if (typeof p.unMute === 'function') {
+          p.unMute();
         }
-        playerRef.current = null;
-        isPlayerReadyRef.current = false;
+        if (typeof p.setPlaybackRate === 'function') {
+          p.setPlaybackRate(playbackRateRef.current);
+        }
+
+        const cur = typeof p.getCurrentTime === 'function' ? p.getCurrentTime() || 0 : 0;
+        const dur = typeof p.getDuration === 'function' ? p.getDuration() || 0 : existing.duration;
+        const state = typeof p.getPlayerState === 'function' ? p.getPlayerState() : -1;
+        const isEnded = state === window.YT?.PlayerState.ENDED || (dur > 1 && cur >= dur - 0.5);
+
+        if (isExplicitPlayTrigger || isEnded) {
+          if (typeof p.seekTo === 'function') p.seekTo(0, true);
+          setCurrentTime(0);
+          if (typeof p.playVideo === 'function') p.playVideo();
+        } else {
+          setCurrentTime(cur);
+          if (typeof p.playVideo === 'function') p.playVideo();
+        }
+      } else {
+        existing.shouldPlayWhenReady = true;
+        setCurrentTime(0);
       }
+      return;
+    }
+
+    // First time seeing this video in the session -> mount a persistent pooled player
+    setIsPlayerReady(false);
+    setIsPlaying(false);
+    setIsBuffering(false);
+    setCurrentTime(0);
+    setDuration(activeVideo.duration ?? 0);
+    setLoadedFraction(0);
+    setPlayerError(null);
+
+    ensurePoolEntry(targetId, true);
+  }, [activeVideo?.id, activeVideo?.duration, playNonce, ensurePoolEntry, syncWrapperVisibility]);
+
+  // Pre-cue remaining tracks of the active playlist in the background so switching is instant
+  useEffect(() => {
+    if (!activeVideo?.id || !isPlayerReady || playlistVideos.length <= 1) return;
+
+    const uniqueIdsToCue: string[] = [];
+    for (const item of playlistVideos) {
+      if (
+        item.id !== activeVideo.id &&
+        !poolRef.current.has(item.id) &&
+        !uniqueIdsToCue.includes(item.id)
+      ) {
+        uniqueIdsToCue.push(item.id);
+      }
+      if (uniqueIdsToCue.length >= MAX_PRECUE_TRACKS) break;
+    }
+
+    if (uniqueIdsToCue.length === 0) return;
+
+    const timers: number[] = [];
+    uniqueIdsToCue.forEach((vidId, idx) => {
+      const timer = window.setTimeout(() => {
+        if (!isMountedRef.current) return;
+        if (!poolRef.current.has(vidId)) {
+          ensurePoolEntry(vidId, false);
+        }
+      }, (idx + 1) * 350);
+      timers.push(timer);
+    });
+
+    return () => {
+      timers.forEach((t) => window.clearTimeout(t));
+    };
+  }, [activeVideo?.id, isPlayerReady, playlistVideos, ensurePoolEntry]);
+
+  // Destroy all pooled players only when leaving the page / unmounting stage
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      for (const entry of poolRef.current.values()) {
+        if (entry.player) {
+          try {
+            entry.player.destroy();
+          } catch {
+            // Ignore destroy errors on unmount
+          }
+        }
+      }
+      poolRef.current.clear();
     };
   }, []);
 
-  // Poll live playback progress, loaded buffer fraction, and A-B / seamless end loop
+  // Poll active player's playback progress, loaded buffer fraction, and A-B / seamless end loop
   useEffect(() => {
     if (!isPlayerReady || !activeVideo?.id) return;
 
     const interval = window.setInterval(() => {
-      const p = playerRef.current;
-      if (!p || !isPlayerReadyRef.current) return;
+      const entry = poolRef.current.get(activeVideo.id);
+      const p = entry?.player;
+      if (!entry || !p || !entry.isReady) return;
 
       const cur = typeof p.getCurrentTime === 'function' ? p.getCurrentTime() || 0 : 0;
       const dur = typeof p.getDuration === 'function' ? p.getDuration() || 0 : 0;
       const rawFrac =
         typeof p.getVideoLoadedFraction === 'function' ? p.getVideoLoadedFraction() || 0 : 0;
       const frac = Math.min(1, Math.max(0, rawFrac));
+      const effectiveFrac = entry.completedInSession ? Math.max(frac, entry.loadedFraction) : frac;
+
+      entry.loadedFraction = Math.max(entry.loadedFraction, effectiveFrac);
+      if (dur > 0) entry.duration = dur;
 
       setCurrentTime(cur);
       if (dur > 0) setDuration(dur);
-      setLoadedFraction(frac);
+      setLoadedFraction(entry.loadedFraction);
+      emitPoolStatus();
 
       const state = typeof p.getPlayerState === 'function' ? p.getPlayerState() : -1;
       const YT = window.YT;
@@ -448,6 +661,7 @@ export function YouTubePlayerStage({
         const now = Date.now();
         if (now - lastLoopAtRef.current > 700) {
           lastLoopAtRef.current = now;
+          entry.completedInSession = true;
           callbacksRef.current.onVideoCompletedPass(activeVideo.id, dur);
         }
         if (typeof p.seekTo === 'function') p.seekTo(start ?? 0, true);
@@ -463,6 +677,8 @@ export function YouTubePlayerStage({
         const now = Date.now();
         if (now - lastLoopAtRef.current > 900) {
           lastLoopAtRef.current = now;
+          entry.completedInSession = true;
+          entry.loadedFraction = Math.max(entry.loadedFraction, 1);
           callbacksRef.current.onVideoCompletedPass(activeVideo.id, dur);
           if (typeof p.seekTo === 'function') p.seekTo(start ?? 0, true);
           if (typeof p.playVideo === 'function') p.playVideo();
@@ -471,7 +687,7 @@ export function YouTubePlayerStage({
     }, 200);
 
     return () => window.clearInterval(interval);
-  }, [isPlayerReady, activeVideo?.id]);
+  }, [isPlayerReady, activeVideo?.id, emitPoolStatus]);
 
   // Keyboard shortcuts for studio workflow
   useEffect(() => {
@@ -489,8 +705,9 @@ export function YouTubePlayerStage({
         return;
       }
 
-      const p = playerRef.current;
-      if (!p || !isPlayerReadyRef.current) return;
+      const entry = poolRef.current.get(activeVideo.id);
+      const p = entry?.player;
+      if (!entry || !p || !entry.isReady) return;
 
       if (e.code === 'Space') {
         e.preventDefault();
@@ -525,26 +742,36 @@ export function YouTubePlayerStage({
   }, [activeVideo, isPlayerReady, isPlaying]);
 
   useEffect(() => {
-    const p = playerRef.current;
-    if (p && isPlayerReadyRef.current) {
+    if (!activeVideo?.id) return;
+    const entry = poolRef.current.get(activeVideo.id);
+    const p = entry?.player;
+    if (entry?.isReady && p) {
       if (typeof p.setVolume === 'function') p.setVolume(volume);
       if (volume > 0 && typeof p.isMuted === 'function' && p.isMuted()) {
         if (typeof p.unMute === 'function') p.unMute();
         setIsMuted(false);
       }
     }
-  }, [volume, isPlayerReady]);
+  }, [volume, isPlayerReady, activeVideo?.id]);
 
   useEffect(() => {
-    const p = playerRef.current;
-    if (p && isPlayerReadyRef.current && typeof p.setPlaybackRate === 'function') {
+    if (!activeVideo?.id) return;
+    const entry = poolRef.current.get(activeVideo.id);
+    const p = entry?.player;
+    if (entry?.isReady && p && typeof p.setPlaybackRate === 'function') {
       p.setPlaybackRate(playbackRate);
     }
-  }, [playbackRate, isPlayerReady]);
+  }, [playbackRate, isPlayerReady, activeVideo?.id]);
+
+  const getActivePlayer = (): YTPlayerInstance | null => {
+    if (!activeVideo?.id) return null;
+    const entry = poolRef.current.get(activeVideo.id);
+    return entry?.isReady ? entry.player : null;
+  };
 
   const togglePlay = () => {
-    const p = playerRef.current;
-    if (!p || !isPlayerReadyRef.current) return;
+    const p = getActivePlayer();
+    if (!p) return;
     if (isPlaying) {
       if (typeof p.pauseVideo === 'function') p.pauseVideo();
     } else {
@@ -553,15 +780,15 @@ export function YouTubePlayerStage({
   };
 
   const handleRestart = () => {
-    const p = playerRef.current;
-    if (!p || !isPlayerReadyRef.current) return;
+    const p = getActivePlayer();
+    if (!p) return;
     if (typeof p.seekTo === 'function') p.seekTo(abSegment.start ?? 0, true);
     if (typeof p.playVideo === 'function') p.playVideo();
   };
 
   const toggleMute = () => {
-    const p = playerRef.current;
-    if (!p || !isPlayerReadyRef.current || typeof p.isMuted !== 'function') return;
+    const p = getActivePlayer();
+    if (!p || typeof p.isMuted !== 'function') return;
     if (p.isMuted()) {
       if (typeof p.unMute === 'function') p.unMute();
       setIsMuted(false);
@@ -572,8 +799,8 @@ export function YouTubePlayerStage({
   };
 
   const handleSeekBarClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    const p = playerRef.current;
-    if (!p || !isPlayerReadyRef.current || duration <= 0) return;
+    const p = getActivePlayer();
+    if (!p || duration <= 0) return;
     const rect = e.currentTarget.getBoundingClientRect();
     const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
     const targetSec = ratio * duration;
@@ -588,10 +815,11 @@ export function YouTubePlayerStage({
     setHoverScrub({ pct: ratio * 100, time: ratio * duration });
   };
 
+  const activeEntry = activeVideo ? poolRef.current.get(activeVideo.id) : undefined;
   const progressPct = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
   const bufferedPct = Math.min(100, Math.max(progressPct, loadedFraction * 100));
   const bufferedAheadSeconds = Math.max(0, loadedFraction * duration - currentTime);
-  const isFullyBuffered = activeVideo?.completedOnce || loadedFraction >= 0.96;
+  const isFullyBuffered = Boolean(activeEntry?.completedInSession || loadedFraction >= 0.96);
 
   if (!activeVideo) {
     return (
@@ -604,7 +832,7 @@ export function YouTubePlayerStage({
             Seamless YouTube looping, built for deep focus
           </h2>
           <p className="text-sm text-zinc-400 max-w-md mb-7 leading-relaxed">
-            Paste any YouTube link above to watch without interruption, monitor real-time ahead-buffering, and save tracks or full playlists locally.
+            Paste any YouTube link above to watch without interruption, monitor real-time ahead-buffering, and keep whole playlists loaded during your session.
           </p>
 
           <div className="w-full max-w-2xl grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-left">
@@ -651,11 +879,11 @@ export function YouTubePlayerStage({
       />
 
       <div className="relative rounded-2xl border border-white/[0.09] studio-surface overflow-hidden">
-        {/* 16:9 Cinema Frame */}
+        {/* 16:9 Cinema Frame with persistent multi-player pool */}
         <div className="relative aspect-video bg-black">
-          <div ref={containerRef} className="w-full h-full" />
+          <div ref={poolContainerRef} className="relative w-full h-full" />
           {playerError && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#08090C]/95 px-6 text-center">
+            <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-[#08090C]/95 px-6 text-center">
               <p className="text-sm font-medium text-rose-400 mb-2">{playerError}</p>
               <p className="text-xs text-zinc-400 max-w-sm">
                 Try loading another YouTube URL or check if the video allows embedded playback.
@@ -729,7 +957,7 @@ export function YouTubePlayerStage({
                 <span>{formatTime(duration)}</span>
               </div>
 
-              <div className="flex items-center gap-2 text-xs">
+              <div className="flex flex-wrap items-center gap-2 text-xs">
                 {isBuffering ? (
                   <span className="text-amber-400">Buffering stream...</span>
                 ) : isFullyBuffered ? (
@@ -749,6 +977,15 @@ export function YouTubePlayerStage({
                         · {formatTime(bufferedAheadSeconds)} ahead
                       </span>
                     )}
+                  </span>
+                )}
+                {cachedLoadedCount > 1 && (
+                  <span className="text-zinc-500">
+                    ·{' '}
+                    <span className="text-emerald-400/90 font-mono-tabular">
+                      {cachedLoadedCount}
+                    </span>{' '}
+                    videos kept loaded
                   </span>
                 )}
               </div>
