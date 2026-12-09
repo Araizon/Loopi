@@ -119,9 +119,9 @@ export function LibrarySidebar({
           <button
             type="button"
             onClick={() => onTabChange('playlists')}
-            className={`btn-liquid flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer ${
+            className={`flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               activeTab === 'playlists'
-                ? 'btn-liquid-glass text-white'
+                ? 'btn-liquid btn-liquid-glass text-white'
                 : 'text-zinc-400 hover:text-zinc-200'
             }`}
           >
@@ -132,9 +132,9 @@ export function LibrarySidebar({
           <button
             type="button"
             onClick={() => onTabChange('saved')}
-            className={`btn-liquid flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer ${
+            className={`flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               activeTab === 'saved'
-                ? 'btn-liquid-glass text-white'
+                ? 'btn-liquid btn-liquid-glass text-white'
                 : 'text-zinc-400 hover:text-zinc-200'
             }`}
           >
@@ -209,14 +209,14 @@ export function LibrarySidebar({
                     <button
                       type="button"
                       onClick={() => handleRenameSubmit(selectedPlaylist.id)}
-                      className="p-2 rounded-lg bg-[#FF4D3D] text-white cursor-pointer"
+                      className="btn-liquid btn-liquid-primary p-2 rounded-lg text-white cursor-pointer"
                     >
                       <Check className="w-3.5 h-3.5" />
                     </button>
                     <button
                       type="button"
                       onClick={() => setEditingPlaylistId(null)}
-                      className="p-2 rounded-lg bg-white/[0.06] text-zinc-300 cursor-pointer"
+                      className="btn-liquid btn-liquid-glass p-2 rounded-lg text-zinc-300 cursor-pointer"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>

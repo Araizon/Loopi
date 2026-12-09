@@ -69,6 +69,7 @@ export default function App() {
   const [showPlaylistPicker, setShowPlaylistPicker] = useState(false);
   const [quickPlaylistName, setQuickPlaylistName] = useState('');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [playNonce, setPlayNonce] = useState(0);
 
   const urlInputRef = useRef<HTMLInputElement | null>(null);
   const toastTimerRef = useRef<number | null>(null);
@@ -84,7 +85,13 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    return attachWaterRippleListener();
+    const detach = attachWaterRippleListener();
+    return () => {
+      detach();
+      if (toastTimerRef.current) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
   }, []);
 
   useEffect(() => {
@@ -137,6 +144,7 @@ export default function App() {
       setActivePlaylistId(null);
       setActivePlaylistIndex(0);
       setActiveVideo(optimisticVideo);
+      setPlayNonce((n) => n + 1);
       if (loopMode === 'playlist') {
         setLoopMode('video');
       }
@@ -323,6 +331,7 @@ export default function App() {
     setActivePlaylistId(null);
     setActivePlaylistIndex(0);
     setActiveVideo(video);
+    setPlayNonce((n) => n + 1);
     if (loopMode === 'playlist') {
       setLoopMode('video');
     }
@@ -334,6 +343,7 @@ export default function App() {
     setActivePlaylistId(playlistId);
     setActivePlaylistIndex(index);
     setActiveVideo(pl.videos[index]);
+    setPlayNonce((n) => n + 1);
     setLoopMode(pl.loopMode);
   };
 
@@ -372,6 +382,7 @@ export default function App() {
         : 0;
     setActivePlaylistIndex(prevIdx);
     setActiveVideo(activePlaylist.videos[prevIdx]);
+    setPlayNonce((n) => n + 1);
   };
 
   const handleNextTrack = () => {
@@ -384,6 +395,7 @@ export default function App() {
         : activePlaylistIndex;
     setActivePlaylistIndex(nextIdx);
     setActiveVideo(activePlaylist.videos[nextIdx]);
+    setPlayNonce((n) => n + 1);
   };
 
   const handleTrackEndedInPlaylist = useCallback(() => {
@@ -394,12 +406,14 @@ export default function App() {
       const nextIdx = activePlaylistIndex + 1;
       setActivePlaylistIndex(nextIdx);
       setActiveVideo(activePlaylist.videos[nextIdx]);
+      setPlayNonce((n) => n + 1);
       return;
     }
 
     if (loopMode === 'playlist') {
       setActivePlaylistIndex(0);
       setActiveVideo(activePlaylist.videos[0]);
+      setPlayNonce((n) => n + 1);
     }
   }, [activePlaylist, activePlaylistIndex, loopMode]);
 
@@ -607,6 +621,7 @@ export default function App() {
             {/* Cinema Player Stage */}
             <YouTubePlayerStage
               activeVideo={activeVideo}
+              playNonce={playNonce}
               loopMode={loopMode}
               isPlaylistContext={Boolean(activePlaylist)}
               hasPrevTrack={hasPrevTrack}

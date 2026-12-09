@@ -81,18 +81,30 @@ function loadYouTubeIframeAPI(): Promise<YTNamespace> {
     return ytApiPromise;
   }
 
-  ytApiPromise = new Promise<YTNamespace>((resolve) => {
+  ytApiPromise = new Promise<YTNamespace>((resolve, reject) => {
     const existingReady = window.onYouTubeIframeAPIReady;
     window.onYouTubeIframeAPIReady = () => {
       if (existingReady) existingReady();
-      if (window.YT) resolve(window.YT);
+      if (window.YT?.Player) {
+        resolve(window.YT);
+      } else {
+        ytApiPromise = null;
+        reject(new Error('YouTube IFrame API failed to initialize.'));
+      }
     };
 
-    const existingScript = document.querySelector('script[src="https://www.youtube.com/iframe_api"]');
+    const existingScript = document.querySelector(
+      'script[src="https://www.youtube.com/iframe_api"]'
+    ) as HTMLScriptElement | null;
+
     if (!existingScript) {
       const tag = document.createElement('script');
       tag.src = 'https://www.youtube.com/iframe_api';
       tag.async = true;
+      tag.onerror = () => {
+        ytApiPromise = null;
+        reject(new Error('Unable to load YouTube Player script.'));
+      };
       document.head.appendChild(tag);
     }
   });
@@ -102,6 +114,7 @@ function loadYouTubeIframeAPI(): Promise<YTNamespace> {
 
 interface YouTubePlayerStageProps {
   activeVideo: VideoItem | null;
+  playNonce: number;
   loopMode: LoopMode;
   isPlaylistContext: boolean;
   hasPrevTrack: boolean;
@@ -144,6 +157,7 @@ const PLAYBACK_RATES = [0.5, 0.75, 1, 1.25, 1.5, 2];
 
 export function YouTubePlayerStage({
   activeVideo,
+  playNonce,
   loopMode,
   isPlaylistContext,
   hasPrevTrack,
@@ -162,6 +176,7 @@ export function YouTubePlayerStage({
 }: YouTubePlayerStageProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const playerRef = useRef<YTPlayerInstance | null>(null);
+  const isPlayerReadyRef = useRef(false);
   const loadedVideoIdRef = useRef<string | null>(null);
   const lastLoopAtRef = useRef<number>(0);
 
@@ -180,6 +195,8 @@ export function YouTubePlayerStage({
   const loopModeRef = useRef(loopMode);
   const abSegmentRef = useRef(abSegment);
   const activeVideoRef = useRef(activeVideo);
+  const volumeRef = useRef(volume);
+  const playbackRateRef = useRef(playbackRate);
   const callbacksRef = useRef({
     onTrackEndedInPlaylist,
     onVideoCompletedPass,
@@ -190,6 +207,8 @@ export function YouTubePlayerStage({
   loopModeRef.current = loopMode;
   abSegmentRef.current = abSegment;
   activeVideoRef.current = activeVideo;
+  volumeRef.current = volume;
+  playbackRateRef.current = playbackRate;
   callbacksRef.current = {
     onTrackEndedInPlaylist,
     onVideoCompletedPass,
@@ -203,7 +222,7 @@ export function YouTubePlayerStage({
     setDuration(activeVideo?.duration ?? 0);
     setLoadedFraction(0);
     setPlayerError(null);
-  }, [activeVideo?.id]);
+  }, [activeVideo?.id, playNonce]);
 
   // Mount or reuse single persistent YT.Player instance
   useEffect(() => {
@@ -212,60 +231,55 @@ export function YouTubePlayerStage({
     let cancelled = false;
 
     const initOrLoad = async () => {
-      const YT = await loadYouTubeIframeAPI();
-      if (cancelled || !containerRef.current) return;
+      try {
+        const YT = await loadYouTubeIframeAPI();
+        if (cancelled || !containerRef.current) return;
 
-      if (!playerRef.current) {
-        const mountNode = document.createElement('div');
-        mountNode.className = 'w-full h-full';
-        containerRef.current.innerHTML = '';
-        containerRef.current.appendChild(mountNode);
+        if (!playerRef.current) {
+          const mountNode = document.createElement('div');
+          mountNode.className = 'w-full h-full';
+          containerRef.current.innerHTML = '';
+          containerRef.current.appendChild(mountNode);
 
-        loadedVideoIdRef.current = activeVideo.id;
-        playerRef.current = new YT.Player(mountNode, {
-          videoId: activeVideo.id,
-          width: '100%',
-          height: '100%',
-          playerVars: {
-            autoplay: 1,
-            controls: 1,
-            rel: 0,
-            modestbranding: 1,
-            playsinline: 1,
-            enablejsapi: 1,
-          },
-          events: {
-            onReady: (event) => {
-              if (cancelled) return;
-              const p = event.target;
-              setIsPlayerReady(true);
-              p.setVolume(volume);
-              p.setPlaybackRate(playbackRate);
-              setIsMuted(p.isMuted());
-
-              const dur = p.getDuration();
-              const data = p.getVideoData();
-              if (data?.video_id && data?.title) {
-                callbacksRef.current.onSyncVideoMeta(
-                  data.video_id,
-                  data.title,
-                  data.author || 'YouTube',
-                  dur || 0
-                );
-              }
+          isPlayerReadyRef.current = false;
+          loadedVideoIdRef.current = activeVideo.id;
+          playerRef.current = new YT.Player(mountNode, {
+            videoId: activeVideo.id,
+            width: '100%',
+            height: '100%',
+            playerVars: {
+              autoplay: 1,
+              controls: 1,
+              rel: 0,
+              modestbranding: 1,
+              playsinline: 1,
+              enablejsapi: 1,
             },
-            onStateChange: (event) => {
-              if (cancelled) return;
-              const state = event.data;
-              const p = event.target;
+            events: {
+              onReady: (event) => {
+                if (cancelled) return;
+                const p = event.target;
+                isPlayerReadyRef.current = true;
+                setIsPlayerReady(true);
 
-              setIsPlaying(state === YT.PlayerState.PLAYING);
-              setIsBuffering(state === YT.PlayerState.BUFFERING);
+                if (typeof p.setVolume === 'function') p.setVolume(volumeRef.current);
+                if (typeof p.setPlaybackRate === 'function') {
+                  p.setPlaybackRate(playbackRateRef.current);
+                }
+                if (typeof p.isMuted === 'function') setIsMuted(p.isMuted());
 
-              if (state === YT.PlayerState.PLAYING) {
-                const dur = p.getDuration();
-                if (dur > 0) setDuration(dur);
-                const data = p.getVideoData();
+                // If user switched videos before player finished initializing, load latest ID
+                const latestId = activeVideoRef.current?.id;
+                if (latestId && latestId !== loadedVideoIdRef.current) {
+                  loadedVideoIdRef.current = latestId;
+                  if (typeof p.loadVideoById === 'function') {
+                    p.loadVideoById(latestId);
+                  }
+                  return;
+                }
+
+                const dur = typeof p.getDuration === 'function' ? p.getDuration() : 0;
+                const data = typeof p.getVideoData === 'function' ? p.getVideoData() : null;
                 if (data?.video_id && data?.title) {
                   callbacksRef.current.onSyncVideoMeta(
                     data.video_id,
@@ -274,68 +288,114 @@ export function YouTubePlayerStage({
                     dur || 0
                   );
                 }
-              }
+              },
+              onStateChange: (event) => {
+                if (cancelled) return;
+                const state = event.data;
+                const p = event.target;
 
-              if (state === YT.PlayerState.ENDED) {
-                const now = Date.now();
-                const currentId = activeVideoRef.current?.id;
-                const dur = p.getDuration() || 0;
+                setIsPlaying(state === YT.PlayerState.PLAYING);
+                setIsBuffering(state === YT.PlayerState.BUFFERING);
 
-                if (loopModeRef.current === 'video') {
-                  if (now - lastLoopAtRef.current > 700) {
-                    lastLoopAtRef.current = now;
+                if (state === YT.PlayerState.PLAYING) {
+                  const dur = typeof p.getDuration === 'function' ? p.getDuration() : 0;
+                  if (dur > 0) setDuration(dur);
+                  const data = typeof p.getVideoData === 'function' ? p.getVideoData() : null;
+                  if (data?.video_id && data?.title) {
+                    callbacksRef.current.onSyncVideoMeta(
+                      data.video_id,
+                      data.title,
+                      data.author || 'YouTube',
+                      dur || 0
+                    );
+                  }
+                }
+
+                if (state === YT.PlayerState.ENDED) {
+                  const now = Date.now();
+                  const currentId = activeVideoRef.current?.id;
+                  const dur = typeof p.getDuration === 'function' ? p.getDuration() || 0 : 0;
+
+                  if (loopModeRef.current === 'video') {
+                    if (now - lastLoopAtRef.current > 700) {
+                      lastLoopAtRef.current = now;
+                      if (currentId) {
+                        callbacksRef.current.onVideoCompletedPass(currentId, dur);
+                      }
+                    }
+                    const startPoint = abSegmentRef.current.start ?? 0;
+                    if (typeof p.seekTo === 'function') p.seekTo(startPoint, true);
+                    if (typeof p.playVideo === 'function') p.playVideo();
+                  } else if (loopModeRef.current === 'playlist') {
+                    if (currentId && now - lastLoopAtRef.current > 700) {
+                      lastLoopAtRef.current = now;
+                      callbacksRef.current.onVideoCompletedPass(currentId, dur);
+                    }
+                    callbacksRef.current.onTrackEndedInPlaylist();
+                  } else {
                     if (currentId) {
                       callbacksRef.current.onVideoCompletedPass(currentId, dur);
                     }
+                    callbacksRef.current.onTrackEndedInPlaylist();
                   }
-                  const startPoint = abSegmentRef.current.start ?? 0;
-                  p.seekTo(startPoint, true);
-                  p.playVideo();
-                } else if (loopModeRef.current === 'playlist') {
-                  if (currentId && now - lastLoopAtRef.current > 700) {
-                    lastLoopAtRef.current = now;
-                    callbacksRef.current.onVideoCompletedPass(currentId, dur);
-                  }
-                  callbacksRef.current.onTrackEndedInPlaylist();
-                } else {
-                  if (currentId) {
-                    callbacksRef.current.onVideoCompletedPass(currentId, dur);
-                  }
-                  callbacksRef.current.onTrackEndedInPlaylist();
                 }
-              }
+              },
+              onError: (event) => {
+                if (cancelled) return;
+                const code = event.data;
+                if (code === 101 || code === 150) {
+                  setPlayerError('This video owner disabled embedded playback on external sites.');
+                } else if (code === 100) {
+                  setPlayerError('Video not found or removed from YouTube.');
+                } else {
+                  setPlayerError(
+                    'Unable to load this YouTube video. Check the link and try again.'
+                  );
+                }
+              },
             },
-            onError: (event) => {
-              if (cancelled) return;
-              const code = event.data;
-              if (code === 101 || code === 150) {
-                setPlayerError('This video owner disabled embedded playback on external sites.');
-              } else if (code === 100) {
-                setPlayerError('Video not found or removed from YouTube.');
-              } else {
-                setPlayerError('Unable to load this YouTube video. Check the link and try again.');
-              }
-            },
-          },
-        });
-      } else if (loadedVideoIdRef.current !== activeVideo.id) {
-        loadedVideoIdRef.current = activeVideo.id;
-        setPlayerError(null);
-        playerRef.current.loadVideoById(activeVideo.id);
+          });
+        } else if (isPlayerReadyRef.current) {
+          if (loadedVideoIdRef.current !== activeVideo.id) {
+            loadedVideoIdRef.current = activeVideo.id;
+            setPlayerError(null);
+            if (typeof playerRef.current.loadVideoById === 'function') {
+              playerRef.current.loadVideoById(activeVideo.id);
+            }
+          } else if (playNonce > 0) {
+            // Same video restarted via playlist loop (e.g. 1-video playlist) or manual click
+            setPlayerError(null);
+            if (typeof playerRef.current.seekTo === 'function') {
+              playerRef.current.seekTo(0, true);
+            }
+            if (typeof playerRef.current.playVideo === 'function') {
+              playerRef.current.playVideo();
+            }
+          }
+        }
+      } catch {
+        if (!cancelled) {
+          setPlayerError('Unable to reach YouTube player API. Check your internet connection.');
+        }
       }
     };
 
-    initOrLoad();
+    void initOrLoad();
 
     return () => {
       cancelled = true;
     };
-  }, [activeVideo?.id]);
+  }, [activeVideo?.id, playNonce]);
 
   useEffect(() => {
     if (!activeVideo && playerRef.current) {
-      playerRef.current.destroy();
+      try {
+        playerRef.current.destroy();
+      } catch {
+        // Ignore destroy errors if iframe was already removed
+      }
       playerRef.current = null;
+      isPlayerReadyRef.current = false;
       loadedVideoIdRef.current = null;
       setIsPlayerReady(false);
     }
@@ -344,8 +404,13 @@ export function YouTubePlayerStage({
   useEffect(() => {
     return () => {
       if (playerRef.current) {
-        playerRef.current.destroy();
+        try {
+          playerRef.current.destroy();
+        } catch {
+          // Ignore destroy errors on unmount
+        }
         playerRef.current = null;
+        isPlayerReadyRef.current = false;
       }
     };
   }, []);
@@ -356,17 +421,19 @@ export function YouTubePlayerStage({
 
     const interval = window.setInterval(() => {
       const p = playerRef.current;
-      if (!p) return;
+      if (!p || !isPlayerReadyRef.current) return;
 
-      const cur = p.getCurrentTime() || 0;
-      const dur = p.getDuration() || 0;
-      const frac = Math.min(1, Math.max(0, p.getVideoLoadedFraction() || 0));
+      const cur = typeof p.getCurrentTime === 'function' ? p.getCurrentTime() || 0 : 0;
+      const dur = typeof p.getDuration === 'function' ? p.getDuration() || 0 : 0;
+      const rawFrac =
+        typeof p.getVideoLoadedFraction === 'function' ? p.getVideoLoadedFraction() || 0 : 0;
+      const frac = Math.min(1, Math.max(0, rawFrac));
 
       setCurrentTime(cur);
       if (dur > 0) setDuration(dur);
       setLoadedFraction(frac);
 
-      const state = p.getPlayerState();
+      const state = typeof p.getPlayerState === 'function' ? p.getPlayerState() : -1;
       const YT = window.YT;
       if (!YT) return;
 
@@ -383,7 +450,7 @@ export function YouTubePlayerStage({
           lastLoopAtRef.current = now;
           callbacksRef.current.onVideoCompletedPass(activeVideo.id, dur);
         }
-        p.seekTo(start ?? 0, true);
+        if (typeof p.seekTo === 'function') p.seekTo(start ?? 0, true);
         return;
       }
 
@@ -397,8 +464,8 @@ export function YouTubePlayerStage({
         if (now - lastLoopAtRef.current > 900) {
           lastLoopAtRef.current = now;
           callbacksRef.current.onVideoCompletedPass(activeVideo.id, dur);
-          p.seekTo(start ?? 0, true);
-          p.playVideo();
+          if (typeof p.seekTo === 'function') p.seekTo(start ?? 0, true);
+          if (typeof p.playVideo === 'function') p.playVideo();
         }
       }
     }, 200);
@@ -423,28 +490,33 @@ export function YouTubePlayerStage({
       }
 
       const p = playerRef.current;
-      if (!p) return;
+      if (!p || !isPlayerReadyRef.current) return;
 
       if (e.code === 'Space') {
         e.preventDefault();
-        if (isPlaying) p.pauseVideo();
-        else p.playVideo();
+        if (isPlaying) {
+          if (typeof p.pauseVideo === 'function') p.pauseVideo();
+        } else {
+          if (typeof p.playVideo === 'function') p.playVideo();
+        }
       } else if (e.key.toLowerCase() === 'l') {
         e.preventDefault();
         callbacksRef.current.onChangeLoopMode(loopModeRef.current === 'video' ? 'none' : 'video');
       } else if (e.key.toLowerCase() === 'r') {
         e.preventDefault();
-        p.seekTo(abSegmentRef.current.start ?? 0, true);
-        p.playVideo();
+        if (typeof p.seekTo === 'function') p.seekTo(abSegmentRef.current.start ?? 0, true);
+        if (typeof p.playVideo === 'function') p.playVideo();
       } else if (e.key === 'ArrowLeft') {
         e.preventDefault();
-        const next = Math.max(0, (p.getCurrentTime() || 0) - 5);
-        p.seekTo(next, true);
+        const cur = typeof p.getCurrentTime === 'function' ? p.getCurrentTime() || 0 : 0;
+        const next = Math.max(0, cur - 5);
+        if (typeof p.seekTo === 'function') p.seekTo(next, true);
       } else if (e.key === 'ArrowRight') {
         e.preventDefault();
-        const dur = p.getDuration() || 0;
-        const next = Math.min(dur, (p.getCurrentTime() || 0) + 5);
-        p.seekTo(next, true);
+        const cur = typeof p.getCurrentTime === 'function' ? p.getCurrentTime() || 0 : 0;
+        const dur = typeof p.getDuration === 'function' ? p.getDuration() || 0 : 0;
+        const next = Math.min(dur, cur + 5);
+        if (typeof p.seekTo === 'function') p.seekTo(next, true);
       }
     };
 
@@ -453,57 +525,59 @@ export function YouTubePlayerStage({
   }, [activeVideo, isPlayerReady, isPlaying]);
 
   useEffect(() => {
-    if (playerRef.current && isPlayerReady) {
-      playerRef.current.setVolume(volume);
-      if (volume > 0 && playerRef.current.isMuted()) {
-        playerRef.current.unMute();
+    const p = playerRef.current;
+    if (p && isPlayerReadyRef.current) {
+      if (typeof p.setVolume === 'function') p.setVolume(volume);
+      if (volume > 0 && typeof p.isMuted === 'function' && p.isMuted()) {
+        if (typeof p.unMute === 'function') p.unMute();
         setIsMuted(false);
       }
     }
   }, [volume, isPlayerReady]);
 
   useEffect(() => {
-    if (playerRef.current && isPlayerReady) {
-      playerRef.current.setPlaybackRate(playbackRate);
+    const p = playerRef.current;
+    if (p && isPlayerReadyRef.current && typeof p.setPlaybackRate === 'function') {
+      p.setPlaybackRate(playbackRate);
     }
   }, [playbackRate, isPlayerReady]);
 
   const togglePlay = () => {
     const p = playerRef.current;
-    if (!p || !isPlayerReady) return;
+    if (!p || !isPlayerReadyRef.current) return;
     if (isPlaying) {
-      p.pauseVideo();
+      if (typeof p.pauseVideo === 'function') p.pauseVideo();
     } else {
-      p.playVideo();
+      if (typeof p.playVideo === 'function') p.playVideo();
     }
   };
 
   const handleRestart = () => {
     const p = playerRef.current;
-    if (!p || !isPlayerReady) return;
-    p.seekTo(abSegment.start ?? 0, true);
-    p.playVideo();
+    if (!p || !isPlayerReadyRef.current) return;
+    if (typeof p.seekTo === 'function') p.seekTo(abSegment.start ?? 0, true);
+    if (typeof p.playVideo === 'function') p.playVideo();
   };
 
   const toggleMute = () => {
     const p = playerRef.current;
-    if (!p || !isPlayerReady) return;
+    if (!p || !isPlayerReadyRef.current || typeof p.isMuted !== 'function') return;
     if (p.isMuted()) {
-      p.unMute();
+      if (typeof p.unMute === 'function') p.unMute();
       setIsMuted(false);
     } else {
-      p.mute();
+      if (typeof p.mute === 'function') p.mute();
       setIsMuted(true);
     }
   };
 
   const handleSeekBarClick = (e: React.MouseEvent<HTMLDivElement>) => {
     const p = playerRef.current;
-    if (!p || !isPlayerReady || duration <= 0) return;
+    if (!p || !isPlayerReadyRef.current || duration <= 0) return;
     const rect = e.currentTarget.getBoundingClientRect();
     const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
     const targetSec = ratio * duration;
-    p.seekTo(targetSec, true);
+    if (typeof p.seekTo === 'function') p.seekTo(targetSec, true);
     setCurrentTime(targetSec);
   };
 
@@ -599,8 +673,8 @@ export function YouTubePlayerStage({
               tabIndex={0}
               aria-label="Seek video timeline"
               aria-valuemin={0}
-              aria-valuemax={Math.round(duration)}
-              aria-valuenow={Math.round(currentTime)}
+              aria-valuemax={Math.round(duration || 0)}
+              aria-valuenow={Math.round(currentTime || 0)}
               onClick={handleSeekBarClick}
               onMouseMove={handleSeekBarMove}
               onMouseLeave={() => setHoverScrub(null)}
@@ -609,7 +683,7 @@ export function YouTubePlayerStage({
               {hoverScrub && (
                 <div
                   className="pointer-events-none absolute -top-6 -translate-x-1/2 px-1.5 py-0.5 rounded bg-[#1C202B] border border-white/10 text-[11px] font-mono-tabular text-zinc-100 shadow-md"
-                  style={{ left: `${hoverScrub.pct}%` }}
+                  style={{ left: `${Math.min(94, Math.max(6, hoverScrub.pct))}%` }}
                 >
                   {formatTime(hoverScrub.time)}
                 </div>
