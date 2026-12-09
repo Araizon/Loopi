@@ -1,0 +1,6 @@
+{
+  "name": "Loopi",
+  "description": "Smart YouTube video looper, buffer tracker, and local playlist studio.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
